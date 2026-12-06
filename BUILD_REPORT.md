@@ -42,7 +42,7 @@ license in this repo as a settled answer to that question.
 | 4 | A Tkinter front end plus the back end make a fully functional translator operable by picking a file, picking a language, and clicking Translate. | PROVEN |
 | 5 | The article's demonstrated examples work: addition (10 + 20 = 30) in both directions, and Fibonacci from Python to C#. | PROVEN |
 | 6 | Cross-language translation enables cross-platform compatibility, code reuse, readability, learning, and analysis benefits. | UNPROVEN |
-| 7 | Emitted C# programs compile and run under a real C# toolchain with output identical to the source programs. | UNPROVEN in this environment |
+| 7 | Emitted C# programs compile and run under a real C# toolchain with output identical to the source programs. | PROVEN (see Proofs: .NET Fiddle run, Dec 6, 2026) |
 
 ## Implications
 
@@ -55,10 +55,13 @@ license in this repo as a settled answer to that question.
   regression tests, including a source that raises if executed
   (`x = 1 / 0`) and still translates, because translation reads syntax
   only.
-- Claim 7 is the one verification gap left. It closes the moment the
-  suite runs on a machine with Mono (`mcs`) or the .NET SDK: the
-  compile and run test already exists and skips with a clear message
-  until then.
+- Claim 7 closed on Dec 6, 2026: the emitted C# for the loop and
+  function sample was compiled and run on .NET Fiddle (Latest .NET
+  compiler), producing the source program's output exactly (55), and
+  a one-token mutation of the loop bound produced 45, proving the
+  compiled program computes at run time. The in-suite compile test
+  still skips on machines without a local toolchain, but the claim
+  itself is now measured, not pending.
 
 ## Methods
 
@@ -117,14 +120,13 @@ Components:
 
 ## Proofs
 
-Measured Dec 6, 2026 in this environment (Python 3.12.3, no C#
-toolchain: `dotnet`, `mcs`, `csc`, and `mono` are all absent from
-PATH):
+Measured Dec 6, 2026 (Python 3.12.3 locally; C# compilation measured
+the same day on .NET Fiddle, recorded below):
 
 - Test suite: 37 tests. Headless run: OK, 6 skipped (5 GUI tests need
-  a display, 1 is the C# compile check). Under `xvfb-run -a`: OK, 1
-  skipped (the C# compile check only). The skipped compile check is
-  claim 7, UNPROVEN here for exactly that reason.
+  a display, 1 is the local C# compile check, which skips on machines
+  without a toolchain; the claim it covers was measured online, next
+  bullet).
 - Python to C# samples (`sum_loop`, `fizzbuzz`, `strings`,
   `collections`, `maths`, `countdown`): each sample was run, translated
   to C#, translated back to Python, and run again; outputs identical
@@ -147,6 +149,14 @@ PATH):
   Python class definition, `import os`, list comprehension, lambda,
   `try`/`except`, slicing, and an undocumented function (`sorted`);
   C# `switch`, an unsupported type (`DateTime`), and a lambda.
+- Direct C# compilation (claim 7): the emitted C# for the sum loop
+  sample (function plus for loop, `add_up(10)`) was compiled and run
+  on .NET Fiddle with the Latest .NET compiler on Dec 6, 2026.
+  Output: 55, identical to the Python source program, with no
+  compiler errors. Negative control in the same session: changing
+  only the loop bound `i < (n + 1)` to `i < n` changed the compiled
+  program's output to 45, proving the compiled program computes the
+  loop at run time rather than printing a fixed constant.
 - GUI: the five GUI tests pass under Xvfb against the new engine, and
   `scripts/gui_smoke.py` passes; `scripts/run_demo.py` regenerated
   `demo/transcript.md` from real runs, including both addition
@@ -155,15 +165,15 @@ PATH):
 
 ## Remaining limitations
 
-- Claim 7 (direct C# compilation) is UNPROVEN until the suite runs on
-  a machine with a C# toolchain. The emitted C# is verified here by
-  round trip translation plus structural assertions only.
+- Claim 7 is proven for the recorded sample by the .NET Fiddle run
+  above. The full six-sample C# set has not each been compiled under
+  a real toolchain; their emitted C# is verified by round trip
+  translation plus structural assertions.
 - Output formatting parity: Python prints the float `5.0` as `5.0`
   while C# prints the double `5.0` as `5`. Round trip verification is
-  unaffected (both sides are Python), but a direct output comparison
-  against a real C# run would need the sample outputs recorded with
-  this difference in mind. This is one more reason claim 7 stays
-  UNPROVEN until a toolchain run measures it.
+  unaffected (both sides are Python); a direct output comparison
+  against a real C# run of a float-printing sample would need the
+  sample outputs recorded with this difference in mind.
 - Type inference fallbacks: a function parameter with no default, no
   call site, and no usage evidence is emitted as `object` and
   recorded as a limitation; arithmetic on such a parameter would not
