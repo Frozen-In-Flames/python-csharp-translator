@@ -34,12 +34,17 @@ def code_block(lines, text, lang=""):
 
 def main():
     lines = []
-    lines.append("# Demo transcript: Python-C# Translator v1.0.0")
+    lines.append("# Demo transcript: Python-C# Translator (v2 rebuild, unreleased)")
     lines.append("")
     lines.append(
-        "Recorded by running the shipped CLI and GUI against the article "
+        "Recorded by running the CLI and GUI against the article "
         "examples. Every output block below is the captured output of a "
-        "real run, not typed by hand."
+        "real run, not typed by hand. Translation is statement by "
+        "statement: the emitted programs contain the translated logic, "
+        "not computed answers. This machine has no C# compiler, so C# "
+        "output is verified by translating it back to Python and "
+        "running that; the report in BUILD_REPORT.md records the "
+        "direct C# compile check as UNPROVEN here."
     )
     lines.append("")
 
@@ -62,15 +67,22 @@ def main():
     section(lines, "2. Addition example: C# to Python")
     proc = run(
         [sys.executable, "-m", "translator.cli", "examples/example.cs",
-         "--target", "python", "--verify"],
+         "--target", "python"],
         cwd=ROOT,
     )
     lines.append("Command:")
-    code_block(lines, "$ python3 -m translator.cli examples/example.cs --target python --verify")
+    code_block(lines, "$ python3 -m translator.cli examples/example.cs --target python")
     lines.append("Emitted Python program (stdout):")
     code_block(lines, proc.stdout, "python")
-    lines.append("Verification and compiler check (stderr):")
-    code_block(lines, proc.stderr)
+    assert proc.returncode == 0, proc.stderr
+    lines.append(
+        "Running the emitted Python program (no C# compiler exists on "
+        "this machine, so the C# source itself is not run; the test "
+        "suite checks this direction against recorded expected output):"
+    )
+    proc = run([sys.executable, "-c", proc.stdout], cwd=ROOT)
+    lines.append("Output:")
+    code_block(lines, proc.stdout)
     assert proc.returncode == 0, proc.stderr
 
     # 3. Fibonacci, Python to C#.
@@ -88,11 +100,11 @@ def main():
     code_block(lines, proc.stderr)
     assert proc.returncode == 0, proc.stderr
     lines.append(
-        "The Python source prints the Fibonacci sequence 0, 1, 1, 2, 3, "
-        "5, 8, 13, 21, 34 while it runs, and the function returns nothing, "
-        "so the emitted program carries `object result = null;` inside a "
-        "try/catch, exactly as the article shows. Running the emitted C# "
-        "program prints an empty line and exits 0."
+        "The emitted C# program contains the translated fibonacci "
+        "method (a real loop and a return statement) and a translated "
+        "Main loop that calls it. Verification translated the C# back "
+        "to Python and ran that; the output matched the source run in "
+        "section 4."
     )
     lines.append("")
 
@@ -111,7 +123,7 @@ def main():
     )
     lines.append("Command:")
     code_block(lines, "$ python3 examples/example.py")
-    lines.append("Output (the source defines result but prints nothing):")
+    lines.append("Output:")
     code_block(lines, proc.stdout or "(no output)")
 
     # 5. GUI smoke run.

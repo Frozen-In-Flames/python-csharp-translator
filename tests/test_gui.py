@@ -43,7 +43,7 @@ class TestGui(unittest.TestCase):
         self.app.target_language.set("csharp")
         self.app.translate()
         output = self.app.output_box.get("1.0", tk.END)
-        self.assertIn("int result = 30;", output)
+        self.assertIn("int result = (x + y);", output)
         self.assertIn("Console.WriteLine(result);", output)
         self.assertEqual(self.errors, [])
 

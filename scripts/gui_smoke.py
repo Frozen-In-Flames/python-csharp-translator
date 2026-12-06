@@ -39,9 +39,9 @@ def main():
         app.translate()
         app.update_idletasks()
         output = app.output_box.get("1.0", tk.END)
-        assert "int result = 30;" in output, "translated code missing: %r" % output
+        assert "int result = (x + y);" in output, "translated code missing: %r" % output
         assert "Console.WriteLine(result);" in output
-        print("PASS: GUI translate shows the translated C# code (result 30).")
+        print("PASS: GUI translate shows the translated C# code (result = (x + y)).")
 
         # Error dialog 1: same source and target language.
         errors.clear()

@@ -1,21 +1,22 @@
 """Python-C# Translator: a local bidirectional translator between Python and C#.
 
-The translation mechanism is execute-and-emit: run the source program,
-capture the variable named ``result``, and emit a complete runnable
-target-language program that embeds that value and prints it.
+Translation is statement by statement. The Python direction parses the
+source with the ``ast`` module; the C# direction uses a hand written
+tokenizer and recursive descent parser for the documented C# subset.
+The translator never executes the source to produce a translation.
 
 Standard library only. No account, no cloud, no data leaves the machine.
 """
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 
 from translator.core import (
-    TranslationError,
     TranslationResult,
     detect_language,
     translate_file,
     translate_source,
 )
+from translator.errors import TranslationError
 
 __all__ = [
     "__version__",

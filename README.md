@@ -1,16 +1,16 @@
 # Python-C# Translator
 
-A local bidirectional translator between Python and C#: run the source, emit the equivalent program. No account, no cloud, no data leaves your machine.
+A local bidirectional translator between Python and C#, statement by statement. No account, no cloud, no data leaves your machine.
 
 ## What it does
 
-One local tool turns Python code into runnable C# and C# code into runnable Python in a single step. It works by running the source program, capturing the variable named `result`, and emitting a complete target-language program that embeds that value and prints it. Because the emitted program runs, every translation is checkable on the spot: run it and the printed result matches the source program's result.
+One local tool translates Python code into C# and C# code into Python. The translation is real source translation: the Python direction parses the source with the `ast` module and converts each statement; the C# direction tokenizes and parses the documented C# subset with a hand written recursive descent parser and emits Python from the parse tree. Loops stay loops, functions stay functions, and the emitted program contains the translated logic. The translator never executes the source program to produce a translation, and no computed value is ever embedded in the output.
 
-This is a clean reimplementation of the design in Aries Hilton's article "Python and C# translator" (LinkedIn, June 17, 2023). The article's printed listings mix languages and are not runnable as printed, so v1 implements the article's stated mechanism in clean, runnable code instead of quoting them.
+This is a clean reimplementation of the goal in Aries Hilton's article "Python and C# translator" (LinkedIn, June 17, 2023). The article's printed listings mix languages and are not runnable as printed, so the build implements the article's goal (one local tool that moves code between Python and C#) in clean, runnable code instead of quoting them.
 
 ## Quick start
 
-Requirements: Python 3.9 or newer. No third-party packages. For the C# direction, a C# compiler (Mono `mcs`, `csc`, or `dotnet`) is used to compile and run the source when one is present; without one, the documented C# subset is evaluated directly and the README says so.
+Requirements: Python 3.9 or newer. No third-party packages.
 
 ```sh
 # Python to C#
@@ -19,7 +19,10 @@ python3 -m translator.cli examples/example.py --target csharp
 # C# to Python
 python3 -m translator.cli examples/example.cs --target python
 
-# Translate and verify: run the emitted program and check its output
+# Translate and verify: run the source and the emitted program and
+# compare the printed output. For C# output with no C# compiler
+# installed, verification translates the C# back to Python and runs
+# that instead, and says so.
 python3 -m translator.cli examples/example.py --target csharp --verify
 
 # Graphical front end (800x600 window, file picker, language choice)
@@ -34,73 +37,106 @@ Addition, Python to C#:
 x = 10
 y = 20
 result = x + y
+print(result)
 ```
 
 becomes:
 
 ```csharp
-// This is the translated C# code.
+// Translated from Python by the Python-C# Translator.
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 class Program
 {
     static void Main()
     {
-        try
-        {
-            int result = 30;
-            Console.WriteLine(result);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine(ex.Message);
-        }
+        int x = 10;
+        int y = 20;
+        int result = (x + y);
+        Console.WriteLine(result);
     }
 }
 ```
 
-Running the emitted program prints `30`. The same example translates back from C# to Python and prints `result = 30`.
+The statements are translated, not evaluated: `result` is assigned the expression `(x + y)`, and the C# program computes 30 when it runs. Fibonacci (`examples/fibonacci.py`) translates to a C# program containing a real `fibonacci` method with its loop and return statement, plus a `Main` loop that calls it. See `demo/transcript.md` for recorded runs.
 
-Fibonacci, Python to C#: the `fibonacci` function prints the sequence and returns nothing, so the emitted C# program carries `object result = null;` inside a try/catch, exactly as the article shows. Running it prints an empty line and exits 0. See `demo/transcript.md` for the recorded runs.
+## Supported subset
 
-## Supported subset (v1)
+Anything outside the subset below fails with a clear error naming the unsupported construct. Nothing ever produces a silent wrong program, and nothing falls back to running the source and embedding an answer.
 
-Source files that execute cleanly and define a variable named `result`. Supported result values are `int`, `float`, `str`, `bool`, and `None` (which becomes `null` in C#). Supported constructs are arithmetic and assignment, print output, and function definitions whose calls produce a result value. For C# sources, the subset covers typed declarations, assignments, arithmetic and string expressions, and `Console.WriteLine` / `Console.Write`.
+### Python to C#
 
-Anything outside the subset fails gracefully with a clear error naming the problem, never a silent wrong program. Negative controls in the test suite cover: an empty source file, a source with no `result` variable, translating a file to its own language, a source that raises an exception, an unsupported import, an unsupported result type, and an unsupported C# construct.
+Statements:
 
-## Honest v1 scope
+- Assignments, including multiple targets (`a = b = 0`), tuple unpacking of a tuple literal (`a, b = b, a + b`), subscript assignment (`xs[i] = v`, `d[k] = v`), and augmented assignment (`+=`, `-=`, `*=`, `%=`, `//=`; `/=` only on float variables, because Python true division changes the type)
+- Expression statements, `print()` calls (no `sep` or `end` keyword arguments)
+- `if` / `elif` / `else`
+- `while` loops (no `while`/`else`), `break`, `continue`, `pass`
+- `for` loops over `range(...)` with 1 to 3 arguments, and `for` loops over lists, strings, and other iterables with an inferable element type (no `for`/`else`)
+- Function definitions with positional parameters and `return` statements (no `*args`, `**kwargs`, or keyword-only parameters)
+- `import math` (the only supported import)
 
-This is NOT a general source-to-source transpiler in v1. It does not translate arbitrary function bodies, loops, or library calls statement by statement. The article's Fibonacci C# output shows a translated `fibonacci` method body; the v1 mechanism (execute, capture `result`, emit a wrapper) cannot generate that output, so full statement-by-statement translation is a stretch goal, not a v1 promise. See the claim status below.
+Expressions:
 
-Limitations the article itself discusses, honored here: IronPython does not support Python code that relies on native extensions or platform-specific features, and may not support some newer Python 3 features or standard libraries. Preserving semantics across languages, handling syntactic and semantic differences, supporting the full range of features and libraries, and ensuring the quality and reliability of translated code are open challenges. This README states the tested subset instead of claiming general translation.
+- Literals: int, float, string, bool, `None`, list literals, dict literals
+- Arithmetic (`+`, `-`, `*`, `/`, `//`, `%`, `**`), comparison (including chained comparisons and `in` / `not in` for strings and lists, `is None` / `is not None`), boolean (`and`, `or`, `not`), unary minus
+- Indexing, including negative indices written as literals (`xs[-1]`)
+- f-strings without format specs, mapped to C# string interpolation
+- Conditional expressions (`a if cond else b`)
+- Calls: `len()` (to `.Length` or `.Count`), `str()`, `int()`, `float()`, `abs()`, `min()` and `max()` (two arguments, or one list argument), user defined functions
+- `math` functions: `sqrt`, `floor`, `ceil`, `pow`, `fabs`, `sin`, `cos`, `tan`, `exp`, `log`, and the constants `math.pi` and `math.e`
+- String methods: `upper`, `lower`, `strip`, `lstrip`, `rstrip`, `split`, `join`, `replace`, `startswith`, `endswith`, `find`
+- List method: `append` as a statement (to `.Add(...)`)
 
-## Claim status (patent-office form)
+Types are inferred from the AST: literals, operators, call results, and function call sites give `int`, `double`, `string`, `bool`, `List<T>`, and `Dictionary<K, V>`. Python `/` on two ints becomes a C# double division, matching Python semantics; `//` stays integer division for ints. Where a type cannot be inferred (for example a function parameter with no default, no call site, and no usage evidence), the translator emits `object` and reports it as a limitation on the CLI's stderr and in the result object; it never guesses silently.
 
-| Claim | Status | Evidence |
-| --- | --- | --- |
-| 1. One local program translates Python to C# and C# to Python, both directions in a single tool. | PROVEN | Recorded demo runs in both directions in `demo/transcript.md`; unit tests asserting both directions produce runnable output. |
-| 2. Translation works by executing the source, capturing `result`, and emitting an equivalent program embedding the computed value. | PROVEN | Tests asserting the emitted program embeds the computed value (30 for addition) and prints it when run; the Fibonacci test asserts the emitted C# carries `result = null` with try/catch because the Python function returns nothing. |
-| 3. A Tkinter front end plus the back end make a fully functional translator operable by picking a file, picking a language, and clicking Translate. | PROVEN | Scripted GUI smoke run under a virtual display (`scripts/gui_smoke.py`): opens the window, picks `example.py`, selects C#, clicks Translate, asserts the code appears; all three error dialogs exercised and recorded. |
-| 4. The article's demonstrated examples work: addition (10 + 20 = 30) in both directions, and Fibonacci from Python to C#. | PROVEN | Checked-in fixtures (`examples/example.py`, `examples/example.cs`, `examples/fibonacci.py`) with expected outputs asserted by tests; addition produces 30 in both directions; Fibonacci produces the article's result-null wrapper shape. |
-| 5. Cross-language translation enables cross-platform compatibility, code reuse, readability, learning, and analysis benefits. | UNPROVEN | Benefit claims. v1 proves the mechanism and the demonstrated examples, not the benefits, which need real use to evidence. Listed here as the article's stated motivation, not as measured results. |
-| 6. Full statement-by-statement source translation is produced (function bodies, loops, prints, exceptions). | UNPROVEN | Stretch goal beyond v1. Proof would be a recorded run translating a multi-statement source file statement by statement with the emitted program running to identical output. |
+Not supported in this direction, each with a named error: classes, lambdas, comprehensions, generators, `try`/`except`, `with`, slicing, string repetition with `*`, imports other than `math`, f-string format specs, tuple unpacking of a single expression, `print` keyword arguments, and any function or method call not listed above (for example `sorted`).
 
-## How the C# direction works in v1
+### C# to Python
 
-The article's stated runtimes are IronPython for Python to C# and pythonnet (`clr`) for C# to Python, both needing .NET plus interop libraries. v1 instead uses a standard-library-only Python core: the Python direction executes natively, and the C# direction evaluates the documented C# subset directly to read `result`. When a C# compiler is present (`mcs`, `csc`, or `dotnet`), the C# source is also compiled and run to verify it executes cleanly before translation. This keeps v1 runnable with one command and no downloads, and makes the C# direction's dependency explicit and testable. A future source-level transpiler (AST to AST) is the path to claim 6.
+Program structure: `using` directives (ignored), an optional `namespace` wrapper, one `class` wrapper whose `static` methods become Python functions and whose `Main` method becomes the top level statements. Top level statements without a class wrapper are also accepted.
 
-## Tests
+Types in declarations: `int`, `long`, `double`, `float`, `string`, `bool`, `char`, `var`, `object`, arrays (`int[]`), `List<T>`, and `Dictionary<K, V>`. Types are dropped in the Python output, except that declared `int` types are tracked so `/` between two ints becomes `//`, matching C# integer division.
+
+Statements:
+
+- Variable declarations with or without initializers, assignments, augmented assignments (`+=`, `-=`, `*=`, `/=`, `%=`), `++` and `--` as statements
+- `if` / `else if` / `else`, `while`, `do`/`while`
+- C style `for` loops: the canonical counting form (`for (int i = 0; i < n; i++)` and its `<`, `<=`, `>`, `>=`, `++`, `--` variants) becomes a Python `range` loop; other `for` loops become a `while` loop with the init before it and the increment at the end of the body
+- `foreach` over arrays and lists
+- `return`, `break`, `continue`
+- Expression statements, including `Console.WriteLine` and `Console.Write` (a single value, no arguments, or a format string with `{0}` style placeholders)
+
+Expressions:
+
+- Literals: numbers, strings, char literals (to one character strings), `true`, `false`, `null`, interpolated strings `$"..."` without format specifiers (to f-strings)
+- Arithmetic, comparison, `&&`, `||`, `!`, unary minus, the ternary operator `? :`, casts `(int)`, `(double)`, `(string)`
+- Indexing, member access `.Length` and `.Count` (to `len(...)`)
+- Collection initializers: `new List<T> { ... }`, `new T[] { ... }`, `new Dictionary<K, V> { ["k"] = v }` and `{ "k", v }` entry form, and single argument constructor wrappers such as `new List<string>(someArray)`
+- `Math` calls back to Python: `Sqrt`, `Floor`, `Ceiling`, `Pow`, `Sin`, `Cos`, `Tan`, `Exp`, `Log` (to the `math` module, imported automatically), `Abs` (to `abs`), `Min`, `Max` (to `min`, `max`), and the constants `Math.PI`, `Math.E`
+- String and list methods: `ToUpper`, `ToLower`, `Trim`, `TrimStart`, `TrimEnd`, `Split`, `Replace`, `StartsWith`, `EndsWith`, `IndexOf` (to `find`), `Contains` (to `in`), `ToString` (to `str`), `string.Join` (to `sep.join(...)`), `Add` as a statement (to `append`), and zero argument `Min()` / `Max()` on lists (to `min` / `max`)
+
+Not supported in this direction, each with a named error: `switch`, `try`/`catch`, lambdas, LINQ queries, user defined classes and types other than the ones listed, properties and other member access besides `Length` and `Count`, default parameter values, `++` and `--` used as expressions, interpolated string format specifiers, and any method call not listed above.
+
+## Verification
 
 ```sh
-xvfb-run -a python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v
 ```
 
-30 tests: both translation directions with compile-and-run checks, the Fibonacci null-result case, 11 negative controls, CLI end-to-end tests, and GUI tests. The C# compile-and-run tests are skipped with a clear message when no C# compiler is on PATH. The GUI tests need a display; use `xvfb-run` on headless machines.
+(GUI tests need a display; use `xvfb-run -a` on headless machines.)
+
+The suite checks every sample program in `samples/` in both directions. Python samples are run, translated to C#, translated back to Python, and run again; the outputs must match. C# samples are translated to Python, run, and compared against the recorded expected output in the test file. When a C# compiler (`mcs`, `csc`, or `dotnet`) is on PATH, the emitted C# is also compiled and run and compared directly; on machines without one, that single check is skipped with a message saying so, and the direct compile verification is UNPROVEN there. Regression tests pin the behavior that matters most: a program whose result depends on a loop and a function translates to C# that still contains the loop and the method, and does not contain the computed answer as a constant. A negative control flips one comparison in a sample and shows the output changes, proving the checks respond to the translation itself.
 
 ## Demo
 
-`demo/transcript.md` records the full demo: both addition directions with verification, the Fibonacci run, the GUI smoke run, a negative control, and the test suite output. There is no hosted live demo for v1 because the program is a local desktop tool; the recorded transcript is the demo artifact.
+`demo/transcript.md` records the demo: both addition directions, the Fibonacci translation, the GUI smoke run, a negative control, and the test suite output, all captured from real runs by `scripts/run_demo.py`. There is no hosted live demo because the program is a local desktop tool; the recorded transcript is the demo artifact.
+
+## Version history note
+
+v1.0.0 of this tool used a different mechanism: it executed the source program, captured the variable named `result`, and emitted a program embedding that value. That is not translation, and the v1.0.0 release was pulled on Dec 6, 2026 for exactly that reason. This rebuild replaces the mechanism entirely; the execute and embed code is deleted, and a regression test guards against its return. This rebuild is not yet released; see `BUILD_REPORT.md` for its measured state.
 
 ## License
 
@@ -108,4 +144,4 @@ Apache-2.0. See `LICENSE`.
 
 ## Open questions
 
-The build ships under Apache-2.0 per the program norm. One question from the design record still needs Aries's word before the README and license question is settled: how the article's ownership and licensing claim over translated output should be carried in this repo. The full record is in the build report (`BUILD_REPORT.md`). Until he decides, this README makes no ownership claim over translated output.
+The build ships under Apache-2.0 per the program norm. One question from the design record still needs Aries's word before the license question is settled: how the article's ownership and licensing claim over translated output should be carried in this repo. The full record is in the build report (`BUILD_REPORT.md`). Until he decides, this README makes no ownership claim over translated output.

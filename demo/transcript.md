@@ -1,6 +1,6 @@
-# Demo transcript: Python-C# Translator v1.0.0
+# Demo transcript: Python-C# Translator (v2 rebuild, unreleased)
 
-Recorded by running the shipped CLI and GUI against the article examples. Every output block below is the captured output of a real run, not typed by hand.
+Recorded by running the CLI and GUI against the article examples. Every output block below is the captured output of a real run, not typed by hand. Translation is statement by statement: the emitted programs contain the translated logic, not computed answers. This machine has no C# compiler, so C# output is verified by translating it back to Python and running that; the report in BUILD_REPORT.md records the direct C# compile check as UNPROVEN here.
 
 ## 1. Addition example: Python to C#
 
@@ -11,49 +11,47 @@ $ python3 -m translator.cli examples/example.py --target csharp --verify
 
 Emitted C# program (stdout):
 ```csharp
-// This is the translated C# code.
+// Translated from Python by the Python-C# Translator.
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 class Program
 {
     static void Main()
     {
-        try
-        {
-            int result = 30;
-            Console.WriteLine(result);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine(ex.Message);
-        }
+        int x = 10;
+        int y = 20;
+        int result = (x + y);
+        Console.WriteLine(result);
     }
 }
 ```
 
 Verification (stderr):
 ```
-Emitted csharp program ran and printed '30', matching the source result.
+No C# compiler is available, so the emitted C# was verified by translating it back to Python and running that: printed '30\n', matching the source.
 ```
 
 ## 2. Addition example: C# to Python
 
 Command:
 ```
-$ python3 -m translator.cli examples/example.cs --target python --verify
+$ python3 -m translator.cli examples/example.cs --target python
 ```
 
 Emitted Python program (stdout):
 ```python
-# This is the translated Python code.
-result = 30
-print(f"result = {result}")
+x = 10
+y = 20
+result = (x + y)
+print(result)
 ```
 
-Verification and compiler check (stderr):
+Running the emitted Python program (no C# compiler exists on this machine, so the C# source itself is not run; the test suite checks this direction against recorded expected output):
+Output:
 ```
-Note: Compiled and ran cleanly with /usr/bin/mcs; source printed: '30\n'
-Emitted python program ran and printed 'result = 30', matching the source result.
+30
 ```
 
 ## 3. Fibonacci example: Python to C#
@@ -65,21 +63,32 @@ $ python3 -m translator.cli examples/fibonacci.py --target csharp --verify
 
 Emitted C# program (stdout):
 ```csharp
-// This is the translated C# code.
+// Translated from Python by the Python-C# Translator.
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 class Program
 {
+    static int fibonacci(int n)
+    {
+        int a = 0;
+        int b = 1;
+        for (int _ = 0; _ < n; _ += 1)
+        {
+            int _tmp0 = b;
+            int _tmp1 = (a + b);
+            a = _tmp0;
+            b = _tmp1;
+        }
+        return a;
+    }
+
     static void Main()
     {
-        try
+        for (int i = 0; i < 10; i += 1)
         {
-            object result = null;
-            Console.WriteLine(result);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine(ex.Message);
+            Console.WriteLine(fibonacci(i));
         }
     }
 }
@@ -87,10 +96,10 @@ class Program
 
 Verification (stderr):
 ```
-Emitted csharp program ran and printed '', matching the source result.
+No C# compiler is available, so the emitted C# was verified by translating it back to Python and running that: printed '0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n', matching the source.
 ```
 
-The Python source prints the Fibonacci sequence 0, 1, 1, 2, 3, 5, 8, 13, 21, 34 while it runs, and the function returns nothing, so the emitted program carries `object result = null;` inside a try/catch, exactly as the article shows. Running the emitted C# program prints an empty line and exits 0.
+The emitted C# program contains the translated fibonacci method (a real loop and a return statement) and a translated Main loop that calls it. Verification translated the C# back to Python and ran that; the output matched the source run in section 4.
 
 ## 4. Running the Python sources directly, for reference
 
@@ -118,9 +127,9 @@ Command:
 $ python3 examples/example.py
 ```
 
-Output (the source defines result but prints nothing):
+Output:
 ```
-(no output)
+30
 ```
 
 ## 5. GUI smoke run (virtual display)
@@ -132,7 +141,7 @@ $ xvfb-run -a python3 scripts/gui_smoke.py
 
 Output:
 ```
-PASS: GUI translate shows the translated C# code (result 30).
+PASS: GUI translate shows the translated C# code (result = (x + y)).
 PASS: same-language error dialog: 'Source and target languages cannot be the same. Please choose a different target language.'
 PASS: missing source file error dialog: 'Please select a source file.'
 PASS: missing target language error dialog: 'Please select a target language.'
@@ -161,12 +170,12 @@ $ xvfb-run -a python3 -m unittest discover -s tests -v
 
 Output (tail):
 ```
-test_unsupported_csharp_construct (test_translator.TestNegativeControls.test_unsupported_csharp_construct) ... ok
-test_unsupported_native_import (test_translator.TestNegativeControls.test_unsupported_native_import) ... ok
-test_unsupported_result_type (test_translator.TestNegativeControls.test_unsupported_result_type) ... ok
+test_same_language_refused (test_translator.TestUnsupportedConstructs.test_same_language_refused) ... ok
+test_verify_csharp_to_python (test_translator.TestVerify.test_verify_csharp_to_python) ... ok
+test_verify_python_to_csharp (test_translator.TestVerify.test_verify_python_to_csharp) ... ok
 
 ----------------------------------------------------------------------
-Ran 30 tests in 15.164s
+Ran 37 tests in 6.888s
 
-OK
+OK (skipped=1)
 ```

@@ -5,8 +5,10 @@ Usage:
     python -m translator.cli SOURCE --target python [-o OUTPUT] [--verify]
 
 The CLI prints the translated program to stdout, or writes it to the
-file given with -o. With --verify, it also runs the emitted program and
-checks that its printed result matches the source program's result.
+file given with -o. With --verify, it also runs the source program and
+the emitted program (or, for C# output with no C# toolchain installed,
+a round trip translation back to Python) and checks that the printed
+output matches.
 """
 
 from __future__ import annotations
@@ -26,9 +28,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python-csharp-translator",
         description=(
-            "Translate a Python file to C# or a C# file to Python by "
-            "running the source, capturing the variable named "
-            "'result', and emitting a runnable target program."
+            "Translate a Python file to C# or a C# file to Python, "
+            "statement by statement, without running the source."
         ),
     )
     parser.add_argument("source", help="Path to the .py or .cs source file.")
@@ -42,8 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--verify", action="store_true",
-        help="Run the emitted program and check its printed result "
-             "matches the source result.",
+        help="Run the source and the emitted program and check the "
+             "printed output matches.",
     )
     parser.add_argument(
         "--version", "-V", action="version",
@@ -66,11 +67,13 @@ def main(argv: list[str] | None = None) -> int:
               % (result.source_language, result.target_language, args.output))
     else:
         sys.stdout.write(result.code)
-    if result.compiler_check:
-        print("Note: %s" % result.compiler_check, file=sys.stderr)
+    for note in result.limitations:
+        print("Note: %s" % note, file=sys.stderr)
     if args.verify:
+        with open(args.source, "r", encoding="utf-8") as handle:
+            source_text = handle.read()
         try:
-            ok, report = verify_translation(result)
+            ok, report = verify_translation(result, source_text)
         except TranslationError as exc:
             print("Verification failed: %s" % exc, file=sys.stderr)
             return 1
