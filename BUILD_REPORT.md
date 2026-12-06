@@ -114,5 +114,22 @@ Components:
 
 ## Fresh-clone verification
 
-(Recorded after the release: clone to a fresh directory, create a venv,
-install nothing, run the test suite, run the demo commands.)
+Performed Dec 6, 2026, after the v1.0.0 release, in a fresh clone at
+`/tmp/fresh-clone-translator` (commit 7cf3c0e). Steps and results:
+
+- `git clone https://github.com/Frozen-In-Flames/python-csharp-translator.git`
+- `python3 -m venv .venv`, no packages installed (standard library only).
+- `xvfb-run -a .venv/bin/python -m unittest discover -s tests -v`:
+  30 tests ran, OK.
+- `python -m translator.cli examples/example.py --target csharp --verify`:
+  exit 0, emitted program ran and printed '30', matching the source.
+- `python -m translator.cli examples/example.cs --target python --verify`:
+  exit 0, source compiled and ran cleanly with mcs, emitted program
+  printed 'result = 30', matching the source.
+- `python -m translator.cli examples/fibonacci.py --target csharp --verify`:
+  exit 0, emitted program ran and printed '', matching the source.
+- `xvfb-run -a .venv/bin/python scripts/gui_smoke.py`: all checks passed.
+- Release confirmed live at
+  https://github.com/Frozen-In-Flames/python-csharp-translator/releases/tag/v1.0.0
+
+Result: PASSED. No fixes needed.
